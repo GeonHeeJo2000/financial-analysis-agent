@@ -1,0 +1,41 @@
+# 금융 보고서 요약 PoC 설정
+
+data_dir: data          # 원문 PDF(raw)와 파싱 결과(parsed)
+results_dir: results    # 실행 기록, 요약, 시계열 결과
+
+collect:
+  delay_sec: 1.0        # 요청 간 대기 시간 (서버 부담 줄이기)
+  bok_menu_no: 201263   # 한국은행 '보도자료' 게시판
+  fss_menu_no: 200218   # 금융감독원 '보도자료' 게시판
+
+summarize:
+  trials: 1             # 모델별 반복 횟수 (본 실험에서는 3 이상 권장)
+  max_tokens: 4096      # 응답 최대 토큰 (추론형 모델은 사고 과정도 여기에 포함됨)
+  chunk_chars: 12000    # 이보다 긴 문서는 나눠서 요약(map-reduce)
+  timeout_sec: 600
+
+# 비교할 모델 목록: "공급자/모델명"
+#  - anthropic/* : ANTHROPIC_API_KEY 필요
+#  - openai/*    : OPENAI_API_KEY 필요
+#  - ollama_chat/* : 로컬 Ollama 서버 필요 (ollama pull <모델> 먼저 실행)
+#                   ('ollama/'도 되지만 LiteLLM은 채팅 API를 쓰는 'ollama_chat/'을 권장)
+# params는 LiteLLM completion()에 그대로 전달됩니다.
+# temperature는 모델별로 지정: 최신 Claude·GPT(추론형)는 temperature=0을 거부하므로 기본값을 쓰고,
+# 대신 trials를 늘려 출력 편차를 측정합니다. 로컬 모델은 재현성을 위해 0으로 고정합니다.
+models:
+  - name: anthropic/claude-sonnet-5-5
+  - name: anthropic/claude-haiku-5-5
+  - name: openai/gpt-6.1-terra
+  # num_ctx: Ollama 기본 컨텍스트가 작아 긴 문서가 잘리는 것을 방지
+  # reasoning_effort "none": thinking 끄기. Qwen3.5·Gemma4는 기본으로 thinking이 켜져 있어
+  #   사고 과정에 출력 토큰을 다 써버리고 답이 비는 경우가 있음 (실측: max_tokens 2048 소진, 본문 0자)
+  #   thinking 켠 조건도 비교하고 싶으면 reasoning_effort를 뺀 항목을 하나 더 추가
+  - name: ollama_chat/qwen3.5:9b
+    params: {num_ctx: 16384, temperature: 0, reasoning_effort: none}
+  - name: ollama_chat/gemma4:12b
+    params: {num_ctx: 16384, temperature: 0, reasoning_effort: none}
+
+# (선택) 단가 직접 지정: USD / 1M 토큰. 비워두면 LiteLLM 내장 가격표 사용
+# pricing:
+#   anthropic/claude-sonnet-5-5: {input: 0.0, output: 0.0}
+pricing: {}
